@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Speech-to-Text & Text-to-Speech App</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 800px;
+            width: 100%;
+            padding: 40px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #667eea;
+            margin-bottom: 30px;
+            font-size: 2em;
+        }
+
+        .section {
+            margin-bottom: 40px;
+            padding: 25px;
+            background: #f8f9fa;
+            border-radius: 15px;
+        }
+
+        .section h2 {
+            color: #764ba2;
+            margin-bottom: 20px;
+            font-size: 1.5em;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 10px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .file-label {
+            display: inline-block;
+            padding: 12px 25px;
+            background: #667eea;
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .file-label:hover {
+            background: #5568d3;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            resize: vertical;
+            min-height: 120px;
+            font-family: inherit;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        button {
+            padding: 12px 30px;
+            background: #764ba2;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.3s;
+            margin-right: 10px;
+        }
+
+        button:hover {
+            background: #653a8e;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+
+        .result p {
+            margin: 5px 0;
+            color: #333;
+        }
+
+        .error {
+            color: #dc3545;
+            border-left-color: #dc3545;
+        }
+
+        .success {
+            color: #28a745;
+        }
+
+        .recording-btn {
+            background: #dc3545;
+        }
+
+        .recording-btn:hover {
+            background: #c82333;
+        }
+
+        .recording-btn.active {
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+
+        .file-name {
+            display: inline-block;
+            margin-left: 15px;
+            color: #666;
+            font-style: italic;
+        }
+
+        .audio-player {
+            margin-top: 15px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 Speech Converter</h1>
+
+        <!-- Speech to Text Section -->
+        <div class="section">
+            <h2>Speech to Text</h2>
+            <div class="input-group">
+                <p>Press and release the record button to capture audio — it will be sent automatically.</p>
+                <label for="sttLang">Language:</label>
+                <select id="sttLang">
+                    <option value="en-US">English</option>
+                    <option value="hi-IN">Hindi</option>
+                    <option value="te-IN">Telugu</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <button id="recordBtn" class="recording-btn">🎙️ Record Audio</button>
+            </div>
+
+            <div id="sttResult"></div>
+        </div>
+
+        <!-- Text to Speech Section -->
+        <div class="section">
+            <h2>Text to Speech</h2>
+            <div class="input-group">
+                <label for="textInput">Enter Text:</label>
+                <textarea id="textInput" placeholder="Type or paste your text here..."></textarea>
+            </div>
+
+            <div class="input-group">
+                <button id="speakBtn">🔊 Generate Speech</button>
+            </div>
+
+            <div id="ttsResult"></div>
+        </div>
+    </div>
+
+    <script>
+        let mediaRecorder;
+        let audioChunks = [];
+        let isRecording = false;
+
+        // Recording functionality
+        document.getElementById('recordBtn').addEventListener('click', async () => {
+            const btn = document.getElementById('recordBtn');
+            
+            if (!isRecording) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+
+                    mediaRecorder.ondataavailable = (event) => {
+                        audioChunks.push(event.data);
+                    };
+
+                    mediaRecorder.onstop = async () => {
+                        const mimeType = audioChunks[0]?.type || 'audio/webm';
+                        const audioBlob = new Blob(audioChunks, { type: mimeType });
+
+                        // Show a small player and upload automatically
+                        const resultDiv = document.getElementById('sttResult');
+                        resultDiv.innerHTML = '<div class="result"><p>Uploading and converting...</p></div>';
+
+                        const formData = new FormData();
+                        formData.append('audio', audioBlob, 'recording' + (mimeType.includes('webm') ? '.webm' : '.ogg'));
+                        const lang = document.getElementById('sttLang')?.value || 'en-US';
+                        formData.append('lang', lang);
+
+                        try {
+                            const response = await fetch('/speech-to-text', {
+                                method: 'POST',
+                                body: formData
+                            });
+
+                            const data = await response.json();
+
+                            if (data.success) {
+                                // If the server returned an audio_url, use it; otherwise use the recorded blob
+                                let audioHtml = '';
+                                if (data.audio_url) {
+                                    audioHtml = `<audio controls class="audio-player" src="${data.audio_url}"></audio>`;
+                                } else {
+                                    const url = URL.createObjectURL(audioBlob);
+                                    audioHtml = `<audio controls class="audio-player" src="${url}"></audio>`;
+                                }
+
+                                resultDiv.innerHTML = `\
+                                    <div class="result">\
+                                        <p><strong>Recognized Text:</strong></p>\
+                                        <p>${data.text}</p>\
+                                        ${audioHtml}\\
+                                    </div>`;
+                            } else {
+                                resultDiv.innerHTML = `<div class="result error"><p>Error: ${data.error}</p></div>`;
+                            }
+                        } catch (error) {
+                            resultDiv.innerHTML = `<div class="result error"><p>Error: ${error.message}</p></div>`;
+                        }
+                    };
+
+                    mediaRecorder.start();
+                    isRecording = true;
+                    btn.textContent = '⏹️ Stop Recording';
+                    btn.classList.add('active');
+                } catch (err) {
+                    alert('Error accessing microphone: ' + err.message);
+                }
+            } else {
+                mediaRecorder.stop();
+                mediaRecorder.stream.getTracks().forEach(track => track.stop());
+                isRecording = false;
+                btn.textContent = '🎙️ Record Audio';
+                btn.classList.remove('active');
+            }
+        });
+
+        
+
+        // Text to Speech conversion
+        document.getElementById('speakBtn').addEventListener('click', async () => {
+            const text = document.getElementById('textInput').value;
+            const resultDiv = document.getElementById('ttsResult');
+
+            if (!text.trim()) {
+                resultDiv.innerHTML = '<div class="result error"><p>Please enter some text first!</p></div>';
+                return;
+            }
+
+            resultDiv.innerHTML = '<div class="result"><p>Generating speech...</p></div>';
+
+            try {
+                const response = await fetch('/text-to-speech', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ text: text })
+                });
+
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const audioUrl = URL.createObjectURL(blob);
+
+                    resultDiv.innerHTML = `
+                        <div class="result success">
+                            <p><strong>Speech Generated Successfully!</strong></p>
+                            <audio controls class="audio-player" src="${audioUrl}"></audio>
+                        </div>
+                    `;
+                } else {
+                    const data = await response.json();
+                    resultDiv.innerHTML = `<div class="result error"><p>Error: ${data.error}</p></div>`;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="result error"><p>Error: ${error.message}</p></div>`;
+            }
+        });
+    </script>
+</body>
+</html>
